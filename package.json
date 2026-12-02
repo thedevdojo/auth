@@ -10,9 +10,9 @@
         "@tailwindcss/postcss": "^4.3.5",
         "axios": "^1.21.1",
         "laravel-vite-plugin": "^3.2.1",
-        "postcss": "^8.5.33",
+        "postcss": "^8.5.34",
         "tailwindcss": "^4.3.5",
-        "vite": "^8.3.8"
+        "vite": "^8.4.0"
     },
     "dependencies": {
         "@invoate/alpine-query-string": "^1.0.0",

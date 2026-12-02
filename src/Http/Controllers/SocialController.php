@@ -2,6 +2,7 @@
 
 namespace Devdojo\Auth\Http\Controllers;
 
+use Devdojo\Auth\Events\UnverifiedAccountClaimed;
 use Devdojo\Auth\Models\SocialProvider;
 use Devdojo\Auth\Models\SocialProviderUser;
 use Illuminate\Auth\Events\Registered;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Socialite\Facades\Socialite;
 
@@ -117,18 +119,48 @@ class SocialController
         }
 
         return DB::transaction(function () use ($socialiteUser, $driver, $user) {
-            // The provider just vouched for this address, so an account that
-            // signed up with it by email and never verified is verified now:
-            // a social login lets the person straight in, new or not.
-            if ($user && is_null($user->email_verified_at)) {
-                $user->forceFill(['email_verified_at' => now()])->save();
-                event(new Verified($user));
+            $claimed = $user && is_null($user->email_verified_at);
+
+            if ($claimed) {
+                $this->claimUnverifiedAccount($user);
             }
 
             $user = $user ?? $this->createUser($socialiteUser);
+            $providerUser = $this->createSocialProviderUser($user, $socialiteUser, $driver);
 
-            return $this->createSocialProviderUser($user, $socialiteUser, $driver);
+            if ($claimed) {
+                event(new UnverifiedAccountClaimed($user, $driver));
+            }
+
+            return $providerUser;
         });
+    }
+
+    // Nobody proved they owned this address when the account was created, so drop the
+    // sign-in methods set up before. The owner can set a password through the reset flow.
+    private function claimUnverifiedAccount($user): void
+    {
+        $attributes = ['email_verified_at' => now(), 'password' => null, 'remember_token' => null];
+
+        $columns = Schema::connection($user->getConnectionName())->getColumnListing($user->getTable());
+        foreach (['two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at'] as $column) {
+            if (in_array($column, $columns)) {
+                $attributes[$column] = null;
+            }
+        }
+
+        $user->forceFill($attributes)->save();
+
+        // Only database sessions can be found per user. Clearing the remember token
+        // already ends "remember me" logins on every driver.
+        if (config('session.driver') === 'database') {
+            DB::connection(config('session.connection'))
+                ->table(config('session.table', 'sessions'))
+                ->where('user_id', $user->getKey())
+                ->delete();
+        }
+
+        event(new Verified($user));
     }
 
     private function createUser($socialiteUser)

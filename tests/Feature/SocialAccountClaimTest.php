@@ -1,7 +1,7 @@
 <?php
 
 use Devdojo\Auth\Events\UnverifiedAccountClaimed;
-use Devdojo\Auth\Models\User;
+use Devdojo\Auth\Models\User as AuthUser;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -13,9 +13,12 @@ use Laravel\Socialite\Two\User as SocialiteUser;
 use Livewire\Volt\Volt;
 
 beforeEach(function () {
-    // The package model has the social provider relation, the CI host's App\Models\User does not.
+    // Apps like Wave extend the package model; a bare Laravel app's User has no social providers.
+    if (! method_exists(config('auth.providers.users.model'), 'socialProviders')) {
+        config(['auth.providers.users.model' => AuthUser::class]);
+    }
+
     config([
-        'auth.providers.users.model' => User::class,
         'devdojo.auth.settings.registration_enabled' => true,
         'devdojo.auth.settings.enable_email_registration' => true,
         'devdojo.auth.settings.registration_include_name_field' => false,
@@ -45,7 +48,12 @@ function passwordLoginWith(string $email, string $password)
         ->call('authenticate');
 }
 
-function unverifiedAccount(array $attributes = []): User
+function claimUserModel(): string
+{
+    return config('auth.providers.users.model');
+}
+
+function unverifiedAccount(array $attributes = [])
 {
     $attributes = array_merge([
         'name' => 'Someone Else',
@@ -58,7 +66,7 @@ function unverifiedAccount(array $attributes = []): User
         $attributes['username'] = uniqid('claim-');
     }
 
-    return User::forceCreate($attributes);
+    return claimUserModel()::forceCreate($attributes);
 }
 
 it('removes the password of an email sign-up when the address owner signs in with a provider', function (bool $requireVerification) {
@@ -69,7 +77,7 @@ it('removes the password of an email sign-up when the address owner signs in wit
         ->set('email', 'owner@example.test')
         ->set('password', 'set-by-someone-else-123')
         ->call('register');
-    $account = User::where('email', 'owner@example.test')->firstOrFail();
+    $account = claimUserModel()::where('email', 'owner@example.test')->firstOrFail();
     expect($account->email_verified_at)->toBeNull()->and($account->remember_token)->not->toBeNull();
     Auth::logout();
 

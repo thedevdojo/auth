@@ -10,7 +10,7 @@
         "@tailwindcss/postcss": "^4.3.5",
         "axios": "^1.22.0",
         "laravel-vite-plugin": "^3.2.1",
-        "postcss": "^8.5.34",
+        "postcss": "^8.5.35",
         "tailwindcss": "^4.3.5",
         "vite": "^8.4.1"
     },

@@ -28,7 +28,7 @@ new class extends Component
         }
 
         if ($user->hasVerifiedEmail()) {
-            return redirect()->intended(config('devdojo.auth.settings.redirect_after_auth').'?verified=1');
+            return redirect()->intended(config('devdojo.auth.settings.redirect_after_auth'));
         }
 
         if (! method_exists($user, 'verifyEmailWithCode')) {
@@ -40,7 +40,7 @@ new class extends Component
         $result = $user->verifyEmailWithCode($this->code);
 
         if ($result === CodeCheckResult::Verified) {
-            return redirect()->intended(config('devdojo.auth.settings.redirect_after_auth').'?verified=1');
+            return redirect()->intended(config('devdojo.auth.settings.redirect_after_auth'));
         }
 
         $this->addError('code', match ($result) {

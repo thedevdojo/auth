@@ -65,7 +65,7 @@ it('verifies the signed in user and follows the intended redirect', function () 
 it('uses the configured redirect after code verification', function () {
     config()->set('devdojo.auth.settings.redirect_after_auth', '/dashboard');
     Volt::test('auth.verify')->set('code', $this->user->issueEmailVerificationCode())
-        ->call('verifyCode')->assertRedirect('/dashboard?verified=1');
+        ->call('verifyCode')->assertRedirect('/dashboard');
 });
 
 it('rejects malformed codes without consuming an attempt', function ($value) {

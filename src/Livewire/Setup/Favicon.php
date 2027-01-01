@@ -23,8 +23,8 @@ class Favicon extends Component
     public function updated($property, $value)
     {
         if ($property == 'favicon_light') {
-            $filename = $value->getFileName();
-            $extension = pathinfo($filename, PATHINFO_EXTENSION);
+            // Livewire's temporary file names no longer keep the uploaded extension.
+            $extension = $value->extension();
 
             $value->storeAs('public/auth', 'favicon.'.$extension);
             $this->favicon_light = '/storage/auth/favicon.'.$extension;
@@ -35,8 +35,8 @@ class Favicon extends Component
         }
 
         if ($property == 'favicon_dark') {
-            $filename = $value->getFileName();
-            $extension = pathinfo($filename, PATHINFO_EXTENSION);
+            // Livewire's temporary file names no longer keep the uploaded extension.
+            $extension = $value->extension();
 
             $value->storeAs('public/auth', 'favicon-dark.'.$extension);
             $this->favicon_dark = '/storage/auth/favicon-dark.'.$extension;

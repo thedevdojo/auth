@@ -54,8 +54,8 @@ class Logo extends Component
     {
         if ($property == 'logo_image') {
 
-            $filename = $value->getFileName();
-            $extension = pathinfo($filename, PATHINFO_EXTENSION);
+            // Livewire's temporary file names no longer keep the uploaded extension.
+            $extension = $value->extension();
 
             $value->storeAs('auth', 'logo.'.$extension, 'public');
             $this->logo_image_src = '/storage/auth/logo.'.$extension;

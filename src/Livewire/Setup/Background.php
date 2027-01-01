@@ -44,8 +44,8 @@ class Background extends Component
     public function updated($property, $value)
     {
         if ($property == 'image') {
-            $filename = $value->getFileName();
-            $extension = pathinfo($filename, PATHINFO_EXTENSION);
+            // Livewire's temporary file names no longer keep the uploaded extension.
+            $extension = $value->extension();
 
             $value->storeAs('auth', 'background.'.$extension, 'public');
             $this->image = '/storage/auth/background.'.$extension;

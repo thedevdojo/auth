@@ -1,10 +1,11 @@
 <?php
 
-use App\Models\User;
+use Devdojo\Auth\Models\User as AuthUser;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as SocialiteUser;
 
@@ -17,12 +18,22 @@ use Laravel\Socialite\Two\User as SocialiteUser;
  */
 
 beforeEach(function () {
+    // Apps like Wave extend the package model; a bare Laravel app's User has no social providers.
+    if (! method_exists(config('auth.providers.users.model'), 'socialProviders')) {
+        config(['auth.providers.users.model' => AuthUser::class]);
+    }
+
     config([
         'devdojo.auth.settings.registration_enabled' => true,
         'devdojo.auth.providers.google.active' => true,
     ]);
     Event::fake([Registered::class, Verified::class]);
 });
+
+function socialSignInUsers(): string
+{
+    return config('auth.providers.users.model');
+}
 
 function socialSignInSaying(string $email, array $raw, string $id = 'verified-test-id')
 {
@@ -37,13 +48,13 @@ function socialSignInSaying(string $email, array $raw, string $id = 'verified-te
 }
 
 it('refuses a new account when the provider says the email is not verified', function ($raw) {
-    $users = User::count();
+    $users = socialSignInUsers()::count();
 
     socialSignInSaying('not-verified@example.test', $raw)
         ->assertRedirect(route('auth.login'))
         ->assertSessionHas('error', fn ($error) => str_contains($error, 'has not verified the email address'));
 
-    expect(User::count())->toBe($users)
+    expect(socialSignInUsers()::count())->toBe($users)
         ->and(DB::table('social_provider_user')->where('provider_user_id', 'verified-test-id')->exists())->toBeFalse();
     $this->assertGuest();
     Event::assertNotDispatched(Registered::class);
@@ -55,11 +66,18 @@ it('refuses a new account when the provider says the email is not verified', fun
 ]);
 
 it('never links or verifies an existing account for an unverified provider email', function () {
-    $user = User::factory()->create(['email' => 'existing@example.test', 'email_verified_at' => null]);
+    $attributes = ['name' => 'Someone', 'email' => 'existing@example.test', 'password' => bcrypt('a-password-123'), 'email_verified_at' => null];
+
+    // Apps like Wave add a required username column to the users table.
+    if (Schema::hasColumn('users', 'username')) {
+        $attributes['username'] = uniqid('unverified-');
+    }
+
+    $user = socialSignInUsers()::forceCreate($attributes);
 
     socialSignInSaying('existing@example.test', ['email_verified' => false])
         ->assertRedirect(route('auth.login'))
-        ->assertSessionHas('error');
+        ->assertSessionHas('error', fn ($error) => str_contains($error, 'has not verified the email address'));
 
     expect($user->fresh()->email_verified_at)->toBeNull()
         ->and(DB::table('social_provider_user')->where('user_id', $user->id)->exists())->toBeFalse();
@@ -70,7 +88,7 @@ it('never links or verifies an existing account for an unverified provider email
 it('creates a verified account when the provider says the email is verified, or says nothing', function ($raw) {
     socialSignInSaying('fine@example.test', $raw)->assertRedirect();
 
-    $user = User::where('email', 'fine@example.test')->sole();
+    $user = socialSignInUsers()::where('email', 'fine@example.test')->sole();
     expect($user->email_verified_at)->not->toBeNull();
     $this->assertAuthenticatedAs($user);
     Event::assertDispatched(Registered::class);
@@ -82,7 +100,7 @@ it('creates a verified account when the provider says the email is verified, or 
 
 it('still signs in an identity that is already linked, whatever is said of the email today', function () {
     socialSignInSaying('linked@example.test', ['email_verified' => true], 'linked-id')->assertRedirect();
-    $user = User::where('email', 'linked@example.test')->sole();
+    $user = socialSignInUsers()::where('email', 'linked@example.test')->sole();
     auth()->logout();
 
     socialSignInSaying('linked@example.test', ['email_verified' => false], 'linked-id')->assertRedirect();

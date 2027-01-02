@@ -3,6 +3,7 @@
 namespace Devdojo\Auth\Http\Controllers;
 
 use Devdojo\Auth\Events\UnverifiedAccountClaimed;
+use Devdojo\Auth\Helper;
 use Devdojo\Auth\Models\SocialProvider;
 use Devdojo\Auth\Models\SocialProviderUser;
 use Illuminate\Auth\Events\Registered;
@@ -18,6 +19,14 @@ use Laravel\Socialite\Facades\Socialite;
 
 class SocialController
 {
+    /**
+     * This controller refuses a provider identity whose email the provider
+     * says is not verified (see saysEmailIsUnverified). An app can ask
+     * `defined(SocialController::class.'::CHECKS_EMAIL_VERIFIED')` before it
+     * switches on a provider that reports unverified addresses, such as Google.
+     */
+    public const CHECKS_EMAIL_VERIFIED = true;
+
     public function __construct() {}
 
     public function redirect(Request $request, string $driver): RedirectResponse
@@ -102,6 +111,16 @@ class SocialController
             'email' => 'required|string|email|max:191',
         ])->validate();
 
+        // A provider that says it has NOT verified the address vouches for
+        // nobody: its word would create an account as verified, or hand an
+        // existing account with that email to whoever typed it there.
+        if ($this->saysEmailIsUnverified($socialiteUser)) {
+            $name = config('devdojo.auth.providers.'.$driver.'.name') ?: Helper::convertSlugToTitle($driver);
+
+            return redirect()->route('auth.login')->with('error',
+                "{$name} has not verified the email address on that account. Verify it with {$name} first, or log in another way.");
+        }
+
         $user = app(config('auth.providers.users.model'))->where('email', $socialiteUser->getEmail())->first();
 
         // If no existing user and registrations are disabled, reject the request
@@ -134,6 +153,31 @@ class SocialController
 
             return $providerUser;
         });
+    }
+
+    /**
+     * Whether the provider's own answer says the email is not verified.
+     * Google says `email_verified` (Socialite keeps its older `verified_email`
+     * beside it). A provider that says nothing of it is taken at its word, as
+     * before: GitHub's driver only ever hands over a verified address.
+     */
+    private function saysEmailIsUnverified($socialiteUser): bool
+    {
+        $raw = $socialiteUser->user ?? null;
+
+        if (! is_array($raw)) {
+            return false;
+        }
+
+        foreach (['email_verified', 'verified_email'] as $key) {
+            // Only a plain "no" counts. Left out or null is a provider that
+            // does not say (Socialite fills `verified_email` with null then).
+            if (in_array($raw[$key] ?? null, [false, 0, '0', 'false'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Nobody proved they owned this address when the account was created, so drop the
